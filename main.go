@@ -8,6 +8,7 @@ func main() {
 		Handler: myMux,
 		Addr:    ":8080",
 	}
+	myMux.Handle("/", http.FileServer(http.Dir(".")))
 	myServer.ListenAndServe()
 
 }
