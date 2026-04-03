@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"sync/atomic"
 )
 
@@ -39,6 +40,7 @@ func respondWithJSON(w http.ResponseWriter, code int, payload interface{}) error
 	if err != nil {
 		return err
 	}
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	w.Write(response)
 	return nil
@@ -47,9 +49,17 @@ func respondWithError(w http.ResponseWriter, code int, msg string) error {
 	return respondWithJSON(w, code, map[string]string{"error": msg})
 }
 func handlerForJSON(w http.ResponseWriter, r *http.Request) {
+	illegals := map[string]bool{
+		"kerfuffle": true,
+		"sharbert":  true,
+		"fornax":    true,
+	}
 	defer r.Body.Close()
 	type requestBody struct {
 		Body string `json:"body"`
+	}
+	type cleanedRequestBody struct {
+		CleanedBody string `json:"cleaned_body"`
 	}
 	data, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -67,7 +77,20 @@ func handlerForJSON(w http.ResponseWriter, r *http.Request) {
 		respondWithError(w, 400, toolong["error"])
 		return
 	}
-	respondWithJSON(w, 200, map[string]bool{"valid": true})
+	splitBod := strings.Split(params.Body, " ")
+	for i, word := range splitBod {
+		_, ok := illegals[strings.ToLower(word)]
+		if ok {
+			splitBod[i] = "****"
+		}
+	}
+	cleanedParams := cleanedRequestBody{}
+	joined := strings.Join(splitBod, " ")
+	cleanedParams.CleanedBody = joined
+	if err != nil {
+		respondWithError(w, 503, "Something went wrong")
+	}
+	respondWithJSON(w, 200, cleanedParams)
 
 }
 
