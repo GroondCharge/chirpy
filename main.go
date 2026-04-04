@@ -10,10 +10,19 @@ import (
 	"os"
 	"strings"
 	"sync/atomic"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"
 )
+
+type User struct {
+	ID        uuid.UUID `json:"id"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Email     string    `json:"email"`
+}
 
 func healthz(w http.ResponseWriter, req *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8") // normal header
@@ -54,7 +63,34 @@ func respondWithJSON(w http.ResponseWriter, code int, payload interface{}) error
 func respondWithError(w http.ResponseWriter, code int, msg string) error {
 	return respondWithJSON(w, code, map[string]string{"error": msg})
 }
-func handlerForJSON(w http.ResponseWriter, r *http.Request) {
+func (c *apiConfig) handlerUsers(w http.ResponseWriter, r *http.Request) {
+	defer r.Body.Close()
+	data, err := io.ReadAll(r.Body)
+	if err != nil {
+		respondWithError(w, 503, "Something went wrong")
+	}
+	user := User{}
+	err = json.Unmarshal(data, &user)
+	if err != nil {
+		respondWithError(w, 503, "Something went wrong")
+	}
+	dbUser, err := c.dbQueries.CreateUser(r.Context(), database.CreateUserParams{
+		ID:        uuid.New(),
+		CreatedAt: time.Now(),
+		UpdatedAt: time.Now(),
+		Email:     user.Email,
+	})
+	user.CreatedAt = dbUser.CreatedAt
+	user.UpdatedAt = dbUser.UpdatedAt
+	user.Email = dbUser.Email
+	user.ID = dbUser.ID
+	if err != nil {
+		respondWithError(w, 503, "Something went wrong")
+	}
+	respondWithJSON(w, 201, user)
+
+}
+func (c *apiConfig) handlerForJSON(w http.ResponseWriter, r *http.Request) {
 	illegals := map[string]bool{
 		"kerfuffle": true,
 		"sharbert":  true,
@@ -62,11 +98,10 @@ func handlerForJSON(w http.ResponseWriter, r *http.Request) {
 	}
 	defer r.Body.Close()
 	type requestBody struct {
-		Body string `json:"body"`
+		Body   string    `json:"body"`
+		UserID uuid.UUID `json:"user_id"`
 	}
-	type cleanedRequestBody struct {
-		CleanedBody string `json:"cleaned_body"`
-	}
+
 	data, err := io.ReadAll(r.Body)
 	if err != nil {
 		respondWithError(w, 503, "Something went wrong")
@@ -78,9 +113,8 @@ func handlerForJSON(w http.ResponseWriter, r *http.Request) {
 		respondWithError(w, 503, "Something went wrong")
 		return
 	}
-	toolong := map[string]string{"error": "Chirp is too long"}
 	if len(params.Body) > 400 {
-		respondWithError(w, 400, toolong["error"])
+		respondWithError(w, 400, "Chirp is too long")
 		return
 	}
 	splitBod := strings.Split(params.Body, " ")
@@ -90,14 +124,38 @@ func handlerForJSON(w http.ResponseWriter, r *http.Request) {
 			splitBod[i] = "****"
 		}
 	}
-	cleanedParams := cleanedRequestBody{}
 	joined := strings.Join(splitBod, " ")
-	cleanedParams.CleanedBody = joined
+	params.Body = joined
+	// filtered for length done
+	author, err := c.dbQueries.GetUserFromID(r.Context(), params.UserID)
 	if err != nil {
-		respondWithError(w, 503, "Something went wrong")
+		respondWithError(w, 403, "Unauthorized (no user)")
 	}
-	respondWithJSON(w, 200, cleanedParams)
-
+	type chirp struct {
+		Body      string    `json:"body"`
+		CreatedAt time.Time `json:"created_at"`
+		UpdatedAt time.Time `json:"updated_at"`
+		ID        uuid.UUID `json:"id"`
+		UserID    uuid.UUID `json:"user_id"`
+	}
+	chirper, err := c.dbQueries.CreateChirp(r.Context(), database.CreateChirpParams{
+		ID:        uuid.New(),
+		CreatedAt: time.Now(),
+		UpdatedAt: time.Now(),
+		Body:      params.Body,
+		UserID:    author.ID,
+	})
+	createdChirp := chirp{
+		Body:      chirper.Body,
+		CreatedAt: chirper.CreatedAt,
+		UpdatedAt: chirper.UpdatedAt,
+		ID:        chirper.ID,
+		UserID:    chirper.UserID,
+	}
+	if err != nil {
+		respondWithError(w, 503, "something went wrong creating the chirp")
+	}
+	respondWithJSON(w, 201, createdChirp)
 }
 
 type apiConfig struct {
@@ -111,6 +169,17 @@ func (c *apiConfig) middlewareMetricsInc(next http.Handler) http.Handler {
 		w.Header().Add("Content-Type", "text/html")
 		next.ServeHTTP(w, r)
 	})
+}
+func (c *apiConfig) resetHandler(w http.ResponseWriter, r *http.Request) {
+	godotenv.Load()
+	platform := os.Getenv("PLATFORM")
+	if platform != "DEV" {
+		respondWithError(w, 403, "Forbidden")
+	}
+	err := c.dbQueries.DeleteAllUsers(r.Context())
+	if err != nil {
+		respondWithJSON(w, 503, "Something went wrong")
+	}
 }
 
 func main() {
@@ -131,10 +200,12 @@ func main() {
 		Addr:    ":8080",
 	}
 	myMux.Handle("/app/", apiCfg.middlewareMetricsInc(http.StripPrefix("/app", http.FileServer(http.Dir(".")))))
-	myMux.HandleFunc("POST /admin/reset", apiCfg.middlewareReset)
+	//myMux.HandleFunc("POST /admin/reset", apiCfg.middlewareReset)
 	myMux.HandleFunc("GET /api/healthz", healthz)
 	myMux.HandleFunc("GET /admin/metrics", apiCfg.metrics)
-	myMux.HandleFunc("POST /api/validate_chirp", handlerForJSON)
+	myMux.HandleFunc("POST /api/chirps", apiCfg.handlerForJSON)
+	myMux.HandleFunc("POST /api/users", apiCfg.handlerUsers)
+	myMux.HandleFunc("POST /admin/reset", apiCfg.resetHandler)
 	myServer.ListenAndServe()
 
 }
