@@ -1,6 +1,7 @@
 package main
 
 import (
+	"chirpy/internal/auth"
 	"chirpy/internal/database"
 	"database/sql"
 	"encoding/json"
@@ -22,6 +23,7 @@ type User struct {
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 	Email     string    `json:"email"`
+	Password  string    `json:"password"`
 }
 
 func healthz(w http.ResponseWriter, req *http.Request) {
@@ -74,11 +76,13 @@ func (c *apiConfig) handlerUsers(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		respondWithError(w, 503, "Something went wrong")
 	}
+	hash, err := auth.HashPassword(user.Password)
 	dbUser, err := c.dbQueries.CreateUser(r.Context(), database.CreateUserParams{
-		ID:        uuid.New(),
-		CreatedAt: time.Now(),
-		UpdatedAt: time.Now(),
-		Email:     user.Email,
+		ID:             uuid.New(),
+		CreatedAt:      time.Now(),
+		UpdatedAt:      time.Now(),
+		Email:          user.Email,
+		HashedPassword: hash,
 	})
 	user.CreatedAt = dbUser.CreatedAt
 	user.UpdatedAt = dbUser.UpdatedAt
@@ -230,6 +234,9 @@ func (c *apiConfig) resetHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
+	hash, err := auth.HashPassword("deeznuts")
+	comparison, _ := auth.CheckPasswordHash("deeznuts", hash)
+	fmt.Printf("selected hash: %v\n hashed: %v\n compared result: %v\n", "deeznuts", hash, comparison)
 	godotenv.Load()
 	dbURL := os.Getenv("DB_URL")
 	db, err := sql.Open("postgres", dbURL)
@@ -255,6 +262,7 @@ func main() {
 	myMux.HandleFunc("POST /admin/reset", apiCfg.resetHandler)
 	myMux.HandleFunc("GET /api/chirps", apiCfg.getAllChirps)
 	myMux.HandleFunc("GET /api/chirps/{chirpID}", apiCfg.getSingleChirp)
+	myMux.HandleFunc("POST /api/login", apiCfg.loginHandler)
 	myServer.ListenAndServe()
 
 }
