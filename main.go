@@ -234,9 +234,6 @@ func (c *apiConfig) resetHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	hash, err := auth.HashPassword("deeznuts")
-	comparison, _ := auth.CheckPasswordHash("deeznuts", hash)
-	fmt.Printf("selected hash: %v\n hashed: %v\n compared result: %v\n", "deeznuts", hash, comparison)
 	godotenv.Load()
 	dbURL := os.Getenv("DB_URL")
 	db, err := sql.Open("postgres", dbURL)

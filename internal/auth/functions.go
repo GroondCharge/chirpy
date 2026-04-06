@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"fmt"
 	"runtime"
 
 	"github.com/alexedwards/argon2id"
@@ -23,6 +22,5 @@ func HashPassword(password string) (string, error) {
 }
 
 func CheckPasswordHash(password, hash string) (bool, error) {
-	fmt.Printf("password: %v\nhash: %v\n", password, hash)
 	return argon2id.ComparePasswordAndHash(password, hash)
 }

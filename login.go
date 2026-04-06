@@ -4,14 +4,22 @@ import (
 	"chirpy/internal/auth"
 	"chirpy/internal/database"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"io"
 	"net/http"
+	"time"
+
+	"github.com/google/uuid"
 )
 
-func userFromDb(usr database.User) User {
-	return User{
+type noMailUser struct {
+	ID        uuid.UUID `json:"id"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Email     string    `json:"email"`
+}
+
+func noPassUserFromDb(usr database.User) noMailUser {
+	return noMailUser{
 		ID:        usr.ID,
 		CreatedAt: usr.CreatedAt,
 		UpdatedAt: usr.UpdatedAt,
@@ -36,26 +44,24 @@ func (c *apiConfig) loginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	usr, err := c.dbQueries.GetUserFromEmail(r.Context(), userCredentials.Email)
-	fmt.Println(usr, err)
-	fmt.Printf("-%v-\nI%vI\n-%v-\n", err, errors.New("sql: no rows in result set"), (err == errors.New("sql: no rows in result set")))
 	if err != nil {
-		if err == errors.New("sql: no rows in result set") {
-			respondWithError(w, 404, "user not found")
+		if err.Error() == "sql: no rows in result set" {
+			respondWithError(w, 401, "Incorrect email or password")
 			return
 		} else {
 			respondWithError(w, 503, "error while performing query")
 		}
 		return
 	}
-	fmt.Printf("HashedPass: %v\nusr.Hashedpassword: %v\n", userCredentials.Password, usr.HashedPassword)
+
 	doesItMatch, err := auth.CheckPasswordHash(userCredentials.Password, usr.HashedPassword)
 	if err != nil {
 		respondWithError(w, 503, "unable to perform hash matching")
 		return
 	}
 	if !doesItMatch {
-		respondWithError(w, 401, "Unauthorized")
+		respondWithError(w, 401, "Incorrect email or password")
 		return
 	}
-	respondWithJSON(w, 200, userFromDb(usr))
+	respondWithJSON(w, 200, noPassUserFromDb(usr))
 }
