@@ -90,6 +90,15 @@ func (c *apiConfig) handlerUsers(w http.ResponseWriter, r *http.Request) {
 	respondWithJSON(w, 201, user)
 
 }
+
+type chirp struct {
+	Body      string    `json:"body"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+	ID        uuid.UUID `json:"id"`
+	UserID    uuid.UUID `json:"user_id"`
+}
+
 func (c *apiConfig) handlerForJSON(w http.ResponseWriter, r *http.Request) {
 	illegals := map[string]bool{
 		"kerfuffle": true,
@@ -131,13 +140,7 @@ func (c *apiConfig) handlerForJSON(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		respondWithError(w, 403, "Unauthorized (no user)")
 	}
-	type chirp struct {
-		Body      string    `json:"body"`
-		CreatedAt time.Time `json:"created_at"`
-		UpdatedAt time.Time `json:"updated_at"`
-		ID        uuid.UUID `json:"id"`
-		UserID    uuid.UUID `json:"user_id"`
-	}
+
 	chirper, err := c.dbQueries.CreateChirp(r.Context(), database.CreateChirpParams{
 		ID:        uuid.New(),
 		CreatedAt: time.Now(),
@@ -156,6 +159,50 @@ func (c *apiConfig) handlerForJSON(w http.ResponseWriter, r *http.Request) {
 		respondWithError(w, 503, "something went wrong creating the chirp")
 	}
 	respondWithJSON(w, 201, createdChirp)
+}
+func (c *apiConfig) getAllChirps(w http.ResponseWriter, r *http.Request) {
+	defer r.Body.Close()
+	gatheredChirps := []chirp{}
+	data, err := c.dbQueries.GetAllChirps(r.Context())
+	if err != nil {
+		respondWithError(w, 503, "error getting chirps")
+	}
+	for _, eachChirp := range data {
+		gatheredChirps = append(gatheredChirps, chirp{
+			ID:        eachChirp.ID,
+			CreatedAt: eachChirp.CreatedAt,
+			UpdatedAt: eachChirp.UpdatedAt,
+			Body:      eachChirp.Body,
+			UserID:    eachChirp.UserID,
+		})
+	}
+	respondWithJSON(w, 200, gatheredChirps)
+}
+func (c *apiConfig) getSingleChirp(w http.ResponseWriter, r *http.Request) {
+	path := r.PathValue("chirpID")
+	if path == "" {
+		respondWithError(w, 503, "No id provided")
+		return
+	}
+	chosenUUID, err := uuid.Parse(path)
+	fmt.Printf("chosen one %v\npath %v\n", chosenUUID, path)
+	if err != nil {
+		respondWithError(w, 503, "Cant parse into uuid")
+		return
+	}
+	selectedChirp, err := c.dbQueries.GetChirp(r.Context(), chosenUUID)
+	if err != nil {
+		respondWithError(w, 404, "Not found")
+		return
+	}
+	returningChirp := chirp{
+		ID:        selectedChirp.ID,
+		CreatedAt: selectedChirp.CreatedAt,
+		UpdatedAt: selectedChirp.UpdatedAt,
+		Body:      selectedChirp.Body,
+		UserID:    selectedChirp.UserID,
+	}
+	respondWithJSON(w, 200, returningChirp)
 }
 
 type apiConfig struct {
@@ -206,6 +253,8 @@ func main() {
 	myMux.HandleFunc("POST /api/chirps", apiCfg.handlerForJSON)
 	myMux.HandleFunc("POST /api/users", apiCfg.handlerUsers)
 	myMux.HandleFunc("POST /admin/reset", apiCfg.resetHandler)
+	myMux.HandleFunc("GET /api/chirps", apiCfg.getAllChirps)
+	myMux.HandleFunc("GET /api/chirps/{chirpID}", apiCfg.getSingleChirp)
 	myServer.ListenAndServe()
 
 }
