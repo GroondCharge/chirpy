@@ -15,3 +15,19 @@ where id = $1;
 -- name: GetUserFromEmail :one
 select * from users
 where email = $1;
+
+-- name: CreateRefreshToken :one
+insert into refresh_tokens (token, created_at, updated_at, expires_at, user_id)
+VALUES($1,$2,$3,$4,$5)
+returning *;
+
+-- name: GetUserFromRefreshToken :one
+select * from users
+inner join refresh_tokens on refresh_tokens.user_id = users.id
+group by refresh_tokens.token, users.id
+having refresh_tokens.token = $1;
+
+-- name: RevokeRefreshToken :exec
+update refresh_tokens
+set updated_at = CURRENT_TIMESTAMP, revoked_at = CURRENT_TIMESTAMP
+where token = $1;

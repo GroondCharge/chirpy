@@ -111,8 +111,7 @@ func (c *apiConfig) handlerForJSON(w http.ResponseWriter, r *http.Request) {
 	}
 	defer r.Body.Close()
 	type requestBody struct {
-		Body   string    `json:"body"`
-		UserID uuid.UUID `json:"user_id"`
+		Body string `json:"body"`
 	}
 
 	data, err := io.ReadAll(r.Body)
@@ -120,6 +119,24 @@ func (c *apiConfig) handlerForJSON(w http.ResponseWriter, r *http.Request) {
 		respondWithError(w, 503, "Something went wrong")
 		return
 	}
+	headers := http.Header.Clone(r.Header)
+	bearerToken, err := auth.GetBearerToken(headers)
+	if err != nil {
+		respondWithError(w, 503, "couldnt clone headers")
+		return
+	}
+	isValid, err := auth.ValidateJWT(bearerToken, c.jwtSecret)
+	// if err != nil {
+	// 	//fmt.Printf("TOKEN: %v\n", bearerToken)
+	// 	//fmt.Printf("is valid: %v\n", isValid)
+	// 	respondWithError(w, 503, "could not validate jwt")
+	// 	return
+	// }
+	if err != nil {
+		respondWithError(w, 401, "Unauthorized")
+		return
+	}
+	//fmt.Printf("USER Is VALIDATED: %v", myUser)
 	params := requestBody{}
 	err = json.Unmarshal(data, &params)
 	if err != nil {
@@ -140,7 +157,7 @@ func (c *apiConfig) handlerForJSON(w http.ResponseWriter, r *http.Request) {
 	joined := strings.Join(splitBod, " ")
 	params.Body = joined
 	// filtered for length done
-	author, err := c.dbQueries.GetUserFromID(r.Context(), params.UserID)
+	author, err := c.dbQueries.GetUserFromID(r.Context(), isValid)
 	if err != nil {
 		respondWithError(w, 403, "Unauthorized (no user)")
 	}
@@ -189,7 +206,7 @@ func (c *apiConfig) getSingleChirp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	chosenUUID, err := uuid.Parse(path)
-	fmt.Printf("chosen one %v\npath %v\n", chosenUUID, path)
+	//fmt.Printf("chosen one %v\npath %v\n", chosenUUID, path)
 	if err != nil {
 		respondWithError(w, 503, "Cant parse into uuid")
 		return
@@ -212,6 +229,7 @@ func (c *apiConfig) getSingleChirp(w http.ResponseWriter, r *http.Request) {
 type apiConfig struct {
 	fileserverHits atomic.Int32
 	dbQueries      *database.Queries
+	jwtSecret      string
 }
 
 func (c *apiConfig) middlewareMetricsInc(next http.Handler) http.Handler {
@@ -236,6 +254,7 @@ func (c *apiConfig) resetHandler(w http.ResponseWriter, r *http.Request) {
 func main() {
 	godotenv.Load()
 	dbURL := os.Getenv("DB_URL")
+	secret := os.Getenv("SECRET")
 	db, err := sql.Open("postgres", dbURL)
 	if err != nil {
 		return
@@ -244,6 +263,7 @@ func main() {
 	apiCfg := apiConfig{
 		fileserverHits: atomic.Int32{},
 		dbQueries:      dbQueries,
+		jwtSecret:      secret,
 	}
 	myMux := http.NewServeMux()
 	myServer := http.Server{
@@ -260,6 +280,8 @@ func main() {
 	myMux.HandleFunc("GET /api/chirps", apiCfg.getAllChirps)
 	myMux.HandleFunc("GET /api/chirps/{chirpID}", apiCfg.getSingleChirp)
 	myMux.HandleFunc("POST /api/login", apiCfg.loginHandler)
+	myMux.HandleFunc("POST /api/refresh", apiCfg.refreshHandler)
+	myMux.HandleFunc("POST /api/revoke", apiCfg.revokeHandler)
 	myServer.ListenAndServe()
 
 }

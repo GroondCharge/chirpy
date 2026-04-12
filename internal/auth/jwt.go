@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"time"
 
@@ -10,7 +12,6 @@ import (
 
 func MakeJWT(userID uuid.UUID, tokenSecret string, expiresIn time.Duration) (string, error) {
 	claims := &jwt.RegisteredClaims{
-		// Also fixed dates can be used for the NumericDate
 		IssuedAt:  jwt.NewNumericDate(time.Now().UTC()),
 		ExpiresAt: jwt.NewNumericDate(time.Now().UTC().Add(expiresIn)),
 		Issuer:    "chirpy-access",
@@ -45,4 +46,10 @@ func ValidateJWT(tokenString, tokenSecret string) (uuid.UUID, error) {
 
 	return userUuid, nil
 
+}
+
+func MakeRefreshToken() string {
+	greet := make([]byte, 32)
+	rand.Read(greet)
+	return hex.EncodeToString(greet)
 }
