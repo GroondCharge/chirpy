@@ -21,6 +21,13 @@ type noMailUser struct {
 	RefreshToken string    `json:"refresh_token"`
 }
 
+type barebonesUser struct {
+	ID        uuid.UUID `json:"id"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Email     string    `json:"email"`
+}
+
 func noPassUserFromDb(usr database.User, token string, rToken string) noMailUser {
 	return noMailUser{
 		ID:           usr.ID,
@@ -29,6 +36,14 @@ func noPassUserFromDb(usr database.User, token string, rToken string) noMailUser
 		Email:        usr.Email,
 		Token:        token,
 		RefreshToken: rToken,
+	}
+}
+func noPassUsr(usr database.User) barebonesUser {
+	return barebonesUser{
+		ID:        usr.ID,
+		CreatedAt: usr.CreatedAt,
+		UpdatedAt: usr.UpdatedAt,
+		Email:     usr.Email,
 	}
 }
 func (c *apiConfig) loginHandler(w http.ResponseWriter, r *http.Request) {
@@ -82,6 +97,60 @@ func (c *apiConfig) loginHandler(w http.ResponseWriter, r *http.Request) {
 	})
 
 	respondWithJSON(w, 200, noPassUserFromDb(usr, token, rToken))
+}
+
+func (c *apiConfig) updateUser(w http.ResponseWriter, r *http.Request) {
+	bearer, err := auth.GetBearerToken(r.Header)
+	if err != nil {
+		respondWithError(w, 401, "Unauthorized")
+		return
+	}
+	usr, err := auth.ValidateJWT(bearer, c.jwtSecret)
+	if err != nil {
+		respondWithError(w, 401, "Unauthorized")
+		return
+	}
+	type EmailAndPw struct {
+		Password string `json:"password"`
+		Email    string `json:"email"`
+	}
+	data, err := io.ReadAll(r.Body)
+	defer r.Body.Close()
+	if err != nil {
+		respondWithError(w, 503, "could not read body")
+		return
+	}
+	crd := EmailAndPw{}
+	err = json.Unmarshal(data, &crd)
+	if err != nil {
+		respondWithError(w, 503, "couldnt work with credentials")
+		return
+	}
+
+	if crd.Email != uuid.Nil.String() {
+		c.dbQueries.UpdateUsersEmail(r.Context(), database.UpdateUsersEmailParams{
+			ID:    usr,
+			Email: crd.Email,
+		})
+	}
+	if crd.Password != "" {
+		hashPass, err := auth.HashPassword(crd.Password)
+		if err != nil {
+			respondWithError(w, 503, "couldnt work with password")
+			return
+		}
+		c.dbQueries.UpdateUserPwd(r.Context(), database.UpdateUserPwdParams{
+			ID:             usr,
+			HashedPassword: hashPass,
+		})
+	}
+	updatedUser, err := c.dbQueries.GetUserFromID(r.Context(), usr)
+	if err != nil {
+		respondWithError(w, 503, "error whilst getting user")
+		return
+	}
+	publicUser := noPassUsr(updatedUser)
+	respondWithJSON(w, 200, publicUser)
 }
 
 func (c *apiConfig) refreshHandler(w http.ResponseWriter, r *http.Request) {

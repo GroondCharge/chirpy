@@ -177,3 +177,36 @@ func (q *Queries) RevokeRefreshToken(ctx context.Context, token string) error {
 	_, err := q.db.ExecContext(ctx, revokeRefreshToken, token)
 	return err
 }
+
+const updateUserPwd = `-- name: UpdateUserPwd :exec
+update users
+set hashed_password = $2, updated_at = CURRENT_TIMESTAMP
+where id = $1
+`
+
+type UpdateUserPwdParams struct {
+	ID             uuid.UUID
+	HashedPassword string
+}
+
+func (q *Queries) UpdateUserPwd(ctx context.Context, arg UpdateUserPwdParams) error {
+	_, err := q.db.ExecContext(ctx, updateUserPwd, arg.ID, arg.HashedPassword)
+	return err
+}
+
+const updateUsersEmail = `-- name: UpdateUsersEmail :exec
+update users
+set email = $2, updated_at = CURRENT_TIMESTAMP
+where id = $1
+returning id, created_at, updated_at, email, hashed_password
+`
+
+type UpdateUsersEmailParams struct {
+	ID    uuid.UUID
+	Email string
+}
+
+func (q *Queries) UpdateUsersEmail(ctx context.Context, arg UpdateUsersEmailParams) error {
+	_, err := q.db.ExecContext(ctx, updateUsersEmail, arg.ID, arg.Email)
+	return err
+}

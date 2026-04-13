@@ -31,3 +31,15 @@ having refresh_tokens.token = $1;
 update refresh_tokens
 set updated_at = CURRENT_TIMESTAMP, revoked_at = CURRENT_TIMESTAMP
 where token = $1;
+
+
+-- name: UpdateUsersEmail :exec
+update users
+set email = $2, updated_at = CURRENT_TIMESTAMP
+where id = $1
+returning *;
+
+-- name: UpdateUserPwd :exec
+update users
+set hashed_password = $2, updated_at = CURRENT_TIMESTAMP
+where id = $1;

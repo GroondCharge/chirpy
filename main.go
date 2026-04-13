@@ -51,7 +51,6 @@ func (apiCfg *apiConfig) middlewareReset(w http.ResponseWriter, r *http.Request)
 	w.Write([]byte(fmt.Append([]byte("Hits: "), apiCfg.fileserverHits.Load())))
 }
 
-// writing reponses for JSON
 func respondWithJSON(w http.ResponseWriter, code int, payload interface{}) error {
 	response, err := json.Marshal(payload)
 	if err != nil {
@@ -282,6 +281,7 @@ func main() {
 	myMux.HandleFunc("POST /api/login", apiCfg.loginHandler)
 	myMux.HandleFunc("POST /api/refresh", apiCfg.refreshHandler)
 	myMux.HandleFunc("POST /api/revoke", apiCfg.revokeHandler)
+	myMux.HandleFunc("PUT /api/users", apiCfg.updateUser)
 	myServer.ListenAndServe()
 
 }
