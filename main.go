@@ -282,6 +282,7 @@ func main() {
 	myMux.HandleFunc("POST /api/refresh", apiCfg.refreshHandler)
 	myMux.HandleFunc("POST /api/revoke", apiCfg.revokeHandler)
 	myMux.HandleFunc("PUT /api/users", apiCfg.updateUser)
+	myMux.HandleFunc("DELETE /api/chirps/{chirpID}", apiCfg.deleteChirp)
 	myServer.ListenAndServe()
 
 }

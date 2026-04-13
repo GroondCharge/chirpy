@@ -21,13 +21,6 @@ type noMailUser struct {
 	RefreshToken string    `json:"refresh_token"`
 }
 
-type barebonesUser struct {
-	ID        uuid.UUID `json:"id"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-	Email     string    `json:"email"`
-}
-
 func noPassUserFromDb(usr database.User, token string, rToken string) noMailUser {
 	return noMailUser{
 		ID:           usr.ID,
@@ -38,6 +31,14 @@ func noPassUserFromDb(usr database.User, token string, rToken string) noMailUser
 		RefreshToken: rToken,
 	}
 }
+
+type barebonesUser struct {
+	ID        uuid.UUID `json:"id"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Email     string    `json:"email"`
+}
+
 func noPassUsr(usr database.User) barebonesUser {
 	return barebonesUser{
 		ID:        usr.ID,
@@ -102,12 +103,12 @@ func (c *apiConfig) loginHandler(w http.ResponseWriter, r *http.Request) {
 func (c *apiConfig) updateUser(w http.ResponseWriter, r *http.Request) {
 	bearer, err := auth.GetBearerToken(r.Header)
 	if err != nil {
-		respondWithError(w, 401, "Unauthorized")
+		respondWithError(w, 403, "Unauthorized")
 		return
 	}
 	usr, err := auth.ValidateJWT(bearer, c.jwtSecret)
 	if err != nil {
-		respondWithError(w, 401, "Unauthorized")
+		respondWithError(w, 403, "Unauthorized")
 		return
 	}
 	type EmailAndPw struct {
@@ -205,4 +206,41 @@ func (c *apiConfig) revokeHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	c.dbQueries.RevokeRefreshToken(r.Context(), bearer)
 	respondWithError(w, 204, "")
+}
+
+func (c *apiConfig) deleteChirp(w http.ResponseWriter, r *http.Request) {
+	//checking authentication first
+	bearer, err := auth.GetBearerToken(r.Header)
+	if err != nil {
+		respondWithError(w, 401, "unathorized")
+		return
+	}
+	usrID, err := auth.ValidateJWT(bearer, c.jwtSecret)
+	if err != nil {
+		respondWithError(w, 403, "Unauthorized")
+		return
+	}
+	//user got, time to get the chirp
+
+	// R O F L M A O
+	path := r.PathValue("chirpID")
+	if path == "" {
+		respondWithError(w, 404, "not found")
+	}
+	chosenChirp, err := uuid.Parse(path)
+	if err != nil {
+		respondWithError(w, 503, "could not parse uuid")
+		return
+	}
+	singleChirp, err := c.dbQueries.GetChirp(r.Context(), chosenChirp)
+	if err != nil {
+		respondWithError(w, 404, "Not found")
+		return
+	}
+	if singleChirp.UserID != usrID {
+		respondWithError(w, 403, "Unauthorized")
+		return
+	}
+	c.dbQueries.DeleteChirp(r.Context(), chosenChirp)
+	respondWithJSON(w, 204, "")
 }
