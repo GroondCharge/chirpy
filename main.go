@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -185,20 +186,21 @@ func (c *apiConfig) getAllChirps(w http.ResponseWriter, r *http.Request) {
 	defer r.Body.Close()
 	gatheredChirps := []chirp{}
 	optionalAuthor := r.URL.Query().Get("author_id")
-	userID, err := uuid.Parse(optionalAuthor)
-	if err != nil {
-		respondWithError(w, 503, "could not parse user")
-	}
+	optionalSorting := r.URL.Query().Get("sort")
 	var chirpData []database.Chirp
+	var err error
 	if optionalAuthor != "" {
+		userID, err := uuid.Parse(optionalAuthor)
 		chirpData, err = c.dbQueries.GetChirpsOfUser(r.Context(), userID)
 		if err != nil {
 			respondWithError(w, 503, "error getting chirps")
+			return
 		}
 	} else {
 		chirpData, err = c.dbQueries.GetAllChirps(r.Context())
 		if err != nil {
 			respondWithError(w, 503, "error getting chirps")
+			return
 		}
 	}
 	for _, eachChirp := range chirpData {
@@ -209,6 +211,14 @@ func (c *apiConfig) getAllChirps(w http.ResponseWriter, r *http.Request) {
 			Body:      eachChirp.Body,
 			UserID:    eachChirp.UserID,
 		})
+	}
+
+	if optionalSorting != "" {
+		if optionalSorting == "asc" {
+			sort.Slice(gatheredChirps, func(i, j int) bool { return gatheredChirps[i].CreatedAt.Before(gatheredChirps[j].CreatedAt) })
+		} else if optionalSorting == "desc" {
+			sort.Slice(gatheredChirps, func(i, j int) bool { return gatheredChirps[i].CreatedAt.After(gatheredChirps[j].CreatedAt) })
+		}
 	}
 	respondWithJSON(w, 200, gatheredChirps)
 }
