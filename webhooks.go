@@ -1,6 +1,7 @@
 package main
 
 import (
+	"chirpy/internal/auth"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -14,6 +15,10 @@ func (c *apiConfig) webhookHandler(w http.ResponseWriter, r *http.Request) {
 		Data  struct {
 			UserID string `json:"user_id"`
 		} `json:"data"`
+	}
+	submittedPolkaKey, err := auth.GetAPIKey(r.Header)
+	if err != nil || submittedPolkaKey != c.polkaKey {
+		respondWithError(w, 401, "unauthorized")
 	}
 	data, err := io.ReadAll(r.Body)
 	if err != nil {
