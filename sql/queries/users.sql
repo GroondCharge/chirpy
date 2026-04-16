@@ -43,3 +43,9 @@ returning *;
 update users
 set hashed_password = $2, updated_at = CURRENT_TIMESTAMP
 where id = $1;
+
+-- name: UpgradeUserRed :one
+update users
+set is_chirpy_red = true
+where id = $1
+returning *;

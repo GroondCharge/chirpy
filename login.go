@@ -19,6 +19,7 @@ type noMailUser struct {
 	Email        string    `json:"email"`
 	Token        string    `json:"token"`
 	RefreshToken string    `json:"refresh_token"`
+	IsChirpyRed  bool      `json:"is_chirpy_red"`
 }
 
 func noPassUserFromDb(usr database.User, token string, rToken string) noMailUser {
@@ -27,24 +28,27 @@ func noPassUserFromDb(usr database.User, token string, rToken string) noMailUser
 		CreatedAt:    usr.CreatedAt,
 		UpdatedAt:    usr.UpdatedAt,
 		Email:        usr.Email,
+		IsChirpyRed:  usr.IsChirpyRed,
 		Token:        token,
 		RefreshToken: rToken,
 	}
 }
 
 type barebonesUser struct {
-	ID        uuid.UUID `json:"id"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-	Email     string    `json:"email"`
+	ID          uuid.UUID `json:"id"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	Email       string    `json:"email"`
+	IsChirpyRed bool      `json:"is_chirpy_red"`
 }
 
 func noPassUsr(usr database.User) barebonesUser {
 	return barebonesUser{
-		ID:        usr.ID,
-		CreatedAt: usr.CreatedAt,
-		UpdatedAt: usr.UpdatedAt,
-		Email:     usr.Email,
+		ID:          usr.ID,
+		CreatedAt:   usr.CreatedAt,
+		UpdatedAt:   usr.UpdatedAt,
+		Email:       usr.Email,
+		IsChirpyRed: usr.IsChirpyRed,
 	}
 }
 func (c *apiConfig) loginHandler(w http.ResponseWriter, r *http.Request) {

@@ -19,11 +19,12 @@ import (
 )
 
 type User struct {
-	ID        uuid.UUID `json:"id"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-	Email     string    `json:"email"`
-	Password  string    `json:"password"`
+	ID          uuid.UUID `json:"id"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	Email       string    `json:"email"`
+	Password    string    `json:"password"`
+	IsChirpyRed bool      `json:"is_chirpy_red"`
 }
 
 func healthz(w http.ResponseWriter, req *http.Request) {
@@ -283,6 +284,7 @@ func main() {
 	myMux.HandleFunc("POST /api/revoke", apiCfg.revokeHandler)
 	myMux.HandleFunc("PUT /api/users", apiCfg.updateUser)
 	myMux.HandleFunc("DELETE /api/chirps/{chirpID}", apiCfg.deleteChirp)
+	myMux.HandleFunc("POST /api/polka/webhooks", apiCfg.webhookHandler)
 	myServer.ListenAndServe()
 
 }
