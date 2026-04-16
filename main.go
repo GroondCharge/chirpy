@@ -184,11 +184,24 @@ func (c *apiConfig) handlerForJSON(w http.ResponseWriter, r *http.Request) {
 func (c *apiConfig) getAllChirps(w http.ResponseWriter, r *http.Request) {
 	defer r.Body.Close()
 	gatheredChirps := []chirp{}
-	data, err := c.dbQueries.GetAllChirps(r.Context())
+	optionalAuthor := r.URL.Query().Get("author_id")
+	userID, err := uuid.Parse(optionalAuthor)
 	if err != nil {
-		respondWithError(w, 503, "error getting chirps")
+		respondWithError(w, 503, "could not parse user")
 	}
-	for _, eachChirp := range data {
+	var chirpData []database.Chirp
+	if optionalAuthor != "" {
+		chirpData, err = c.dbQueries.GetChirpsOfUser(r.Context(), userID)
+		if err != nil {
+			respondWithError(w, 503, "error getting chirps")
+		}
+	} else {
+		chirpData, err = c.dbQueries.GetAllChirps(r.Context())
+		if err != nil {
+			respondWithError(w, 503, "error getting chirps")
+		}
+	}
+	for _, eachChirp := range chirpData {
 		gatheredChirps = append(gatheredChirps, chirp{
 			ID:        eachChirp.ID,
 			CreatedAt: eachChirp.CreatedAt,
